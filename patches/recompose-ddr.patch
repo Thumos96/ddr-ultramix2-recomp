@@ -3740,10 +3740,38 @@ index 7b6ac8a..afcfbd2 100644
  
  extern const RhiBackend rhi_d3d11_backend;
 diff --git a/src/d3d/rhi_d3d11.c b/src/d3d/rhi_d3d11.c
-index 3a62a46..2b6c824 100644
+index 3a62a46..6612689 100644
 --- a/src/d3d/rhi_d3d11.c
 +++ b/src/d3d/rhi_d3d11.c
-@@ -425,9 +425,38 @@ static void d_swapchain_set_vrr(int on)
+@@ -295,6 +295,19 @@ static HRESULT create_device_and_swap(DXGI_SWAP_CHAIN_DESC *scd, UINT *create_fl
+     return hr;
+ }
+ 
++/* DXGI switches a window to exclusive fullscreen on Alt+Enter by itself. The
++ * window has its own Alt+Enter (hle_d3d8.c shadow_set_fullscreen), and both
++ * acting on one press change the display's mode and lose the window's size. */
++static void keep_alt_enter(HWND hwnd)
++{
++    IDXGIFactory *factory = NULL;
++
++    if (SUCCEEDED(IDXGISwapChain_GetParent(g_swap, &IID_IDXGIFactory, (void **)&factory))) {
++        IDXGIFactory_MakeWindowAssociation(factory, hwnd, DXGI_MWA_NO_ALT_ENTER);
++        IDXGIFactory_Release(factory);
++    }
++}
++
+ static int d_device_create(const RhiDeviceDesc *dd)
+ {
+     static const struct { DXGI_SWAP_EFFECT effect; UINT flags; const char *name; } tries[] = {
+@@ -357,6 +370,7 @@ static int d_device_create(const RhiDeviceDesc *dd)
+         fprintf(stderr, "D3D8: the swap chain's back buffer has no render-target view\n");
+         return -1;
+     }
++    keep_alt_enter((HWND)dd->window);
+     return 0;
+ }
+ 
+@@ -425,9 +439,49 @@ static void d_swapchain_set_vrr(int on)
      fflush(stderr);
  }
  
@@ -3755,6 +3783,9 @@ index 3a62a46..2b6c824 100644
 +
 +static int d_swapchain_set_exclusive(int on)
 +{
++    DXGI_SWAP_CHAIN_DESC scd;
++    WINDOWPLACEMENT wp;
++    int placed;
 +    HRESULT hr;
 +
 +    on = on ? 1 : 0;
@@ -3762,7 +3793,15 @@ index 3a62a46..2b6c824 100644
 +        return -1;
 +    if (on == g_exclusive)
 +        return 0;
++    /* Letting the display go puts the window back to where it was when the
++     * display was taken: over the whole monitor. By now its own thread may
++     * have made it a window again, and that is the placement to keep. */
++    wp.length = sizeof wp;
++    placed = !on && SUCCEEDED(IDXGISwapChain_GetDesc(g_swap, &scd)) &&
++             GetWindowPlacement(scd.OutputWindow, &wp);
 +    hr = IDXGISwapChain_SetFullscreenState(g_swap, on ? TRUE : FALSE, NULL);
++    if (placed && SUCCEEDED(hr))
++        SetWindowPlacement(scd.OutputWindow, &wp);
 +    if (FAILED(hr)) {
 +        fprintf(stderr, "[RHI] d3d11: exclusive fullscreen %s failed (0x%08lX); staying borderless\n",
 +                on ? "on" : "off", (unsigned long)hr);
@@ -3783,7 +3822,7 @@ index 3a62a46..2b6c824 100644
  
      return g_swap ? (int32_t)IDXGISwapChain_Present(g_swap, interval, flags) : -1;
  }
-@@ -1379,6 +1408,7 @@ const RhiBackend rhi_d3d11_backend = {
+@@ -1379,6 +1433,7 @@ const RhiBackend rhi_d3d11_backend = {
      d_set_raster_state, d_draw, d_draw_indexed, d_clear_color, d_clear_depth,
      d_image_copy,
      d_occlusion_begin, d_occlusion_end, d_occlusion_result,

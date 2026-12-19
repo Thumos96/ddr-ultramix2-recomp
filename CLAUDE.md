@@ -33,7 +33,10 @@ recompose's docs and code disagree, or where a tool writes into recompose.
   Ultramix 1's file (approved by the user on 2026-12-09) plus the viewport clip below
   (approved on 2026-12-10), the texture-hashing skip (2026-12-10) and the draw-constant
   change (2026-12-12, under "Music select screen") and the register cache (2026-12-13,
-  "Register cache"). Do not copy Ultramix 1's patch over it.
+  "Register cache") and the fullscreen fix (2026-12-17: `src/d3d/rhi_d3d11.c`, DXGI no
+  longer handles Alt+Enter too, and the window keeps its size after exclusive fullscreen;
+  before, it stayed as big as the screen and the display could drop to 60 Hz; tested both
+  ways in and out, borderless and exclusive). Do not copy Ultramix 1's patch over it.
   `scripts/get_recompose.py` fetches and patches it. After an approved change in
   `recompose/`, run `scripts/make_recompose_patch.py`.
 - **One-step build:** `build-desktop.cmd`, or `py -3 scripts/build.py`. It asks

@@ -1639,6 +1639,94 @@ static int option(const char *env, const char *key, int dflt)
     return !v || !*v ? dflt : strcmp(v, "0") != 0 && strcmp(v, "off") != 0;
 }
 
+/* ── Precise clock in long sessions (precise_clock; RECOMP_PRECISE_CLOCK) ─
+ *
+ * The game's clock is whole ms since it started (0x00291640), and animations ask
+ * for it in seconds. Where that is worked out and used on the x87 stack it is
+ * exact. Where it is first put in a float it is not: a float holds 24 bits, so
+ * past 4.5 hours it moves in steps of 2 ms, past 9 hours 4, past 18 hours 8,
+ * and what is drawn from it moves unevenly. The console does the same.
+ * The places that do this were found by listing every conversion of the
+ * clock to a float. With the option on, each one that is drawn works its
+ * difference out again from the clock itself: exact_now() knows the value by
+ * its being the clock rounded to a float, and leaves any other alone.
+ * Start times kept in memory stay floats. They are read back as stored, so
+ * that shifts an animation as a whole by at most half a step, and stays even. */
+volatile int g_precise_clock = 1;
+
+#define RECOMP_FLOAT_SUB_HOOK(va)             /* read by recompose's manual_scan.py */
+RECOMP_FLOAT_SUB_HOOK(0x0003F2E5)
+RECOMP_FLOAT_SUB_HOOK(0x0003F305)
+RECOMP_FLOAT_SUB_HOOK(0x0003F571)
+RECOMP_FLOAT_SUB_HOOK(0x00107A90)
+
+/* The clock times `scale`, unrounded, if `rounded` is that as a float. */
+static int exact_now(float rounded, double scale, double *now)
+{
+    static const uint32_t clocks[] = { 0x00291640u };
+    uint32_t i;
+
+    for (i = 0; g_precise_clock && i < sizeof clocks / sizeof clocks[0]; i++) {
+        *now = XB32(clocks[i]) * scale;
+        if ((float)*now == rounded)
+            return 1;
+    }
+    return 0;
+}
+
+float recomp_float_sub_hook(uint32_t va, float a, float b)
+{
+    double now;
+
+    (void)va;
+    return exact_now(a, 0.001f, &now) ? (float)(now - b) : a - b;
+}
+
+/* 0003F5E0 returns when an arrow was last pressed, in st(0). At 000351FB it is
+ * taken from the clock, already a float, for the size of the arrow's flash:
+ * what the clock lost in rounding is taken off here too. */
+extern void sub_0003F5E0_gen(void);
+
+void sub_0003F5E0(void)
+{
+    uint32_t ret = XB32(g_esp);
+
+    sub_0003F5E0_gen();
+    if (ret == 0x000351FBu && g_precise_clock) {
+        double now = XB32(0x00291640u) * (double)0.001f;
+        g_fp_stack[g_fp_top & 7u] += (double)(float)now - now;
+    }
+}
+
+/* fmod(st(1), st(0)). At 000FF5E0: where the scrolling line of text is, -40
+ * pixels a second since the game started, over its width. Kept as a float it
+ * moves in steps of 1/8 pixel after 7 hours and 1/4 after 15. */
+extern void sub_0015C7F2_gen(void);
+
+void sub_0015C7F2(void)
+{
+    double *x = &g_fp_stack[(g_fp_top + 1u) & 7u], now;
+
+    if (XB32(g_esp) == 0x000FF5E0u && exact_now((float)*x, -0.04f, &now))
+        *x = now;
+    sub_0015C7F2_gen();
+}
+
+/* sub_000219B0(quad, x, y, angle) turns a quad. Two callers give it 2 radians a
+ * second since the game started, as a float: a degree a step after a day. The
+ * same angle within one turn keeps its precision. */
+extern void sub_000219B0_gen(void);
+
+void sub_000219B0(void)
+{
+    uint32_t ret = XB32(g_esp);
+    double now;
+
+    if ((ret == 0x00021F21u || ret == 0x00022282u) && exact_now(XBF(g_esp + 0x10u), 0.002f, &now))
+        XBF(g_esp + 0x10u) = (float)fmod(now, 6.283185307179586);
+    sub_000219B0_gen();
+}
+
 /* ── In-game menu: options, presets and the first start's welcome ──────── */
 void ddr_menu_install(void)
 {
@@ -1651,12 +1739,14 @@ void ddr_menu_install(void)
     static const char *const k_original[] = {
         "frame_cap", "60", "frame_adaptive", "0", "vrr", "0", "resolution_scale", "1",
         "widescreen", "0", "smooth_scroll", "0", "instant_judge", "0", "exact_timing", "0",
-        "fast_loading", "0", "both_buttons", "0", "low_latency", "0", "audio_sync", "1", NULL
+        "fast_loading", "0", "both_buttons", "0", "precise_clock", "0",
+        "low_latency", "0", "audio_sync", "1", NULL
     };
     static const char *const k_modern[] = {
         "frame_cap", "60", "frame_adaptive", "1", "vrr", "1", "resolution_scale", "3",
         "widescreen", "0", "smooth_scroll", "1", "instant_judge", "1", "exact_timing", "1",
-        "fast_loading", "1", "both_buttons", "1", "low_latency", "1", "audio_sync", "1", NULL
+        "fast_loading", "1", "both_buttons", "1", "precise_clock", "1",
+        "low_latency", "1", "audio_sync", "1", NULL
     };
 
     g_smooth_scroll = option("RECOMP_SMOOTH_SCROLL", "smooth_scroll", 1);
@@ -1664,8 +1754,10 @@ void ddr_menu_install(void)
     g_exact_timing = option("RECOMP_EXACT_TIMING", "exact_timing", 0);
     g_fast_loading = option("RECOMP_FAST_LOADING", "fast_loading", 0);
     g_both_buttons = option("RECOMP_BOTH_BUTTONS", "both_buttons", 1);
-    fprintf(stderr, "[DDR] smooth_scroll %d, instant_judge %d, exact_timing %d, fast_loading %d, both_buttons %d\n",
-            g_smooth_scroll, g_instant_judge, g_exact_timing, g_fast_loading, g_both_buttons);
+    g_precise_clock = option("RECOMP_PRECISE_CLOCK", "precise_clock", 1);
+    fprintf(stderr, "[DDR] smooth_scroll %d, instant_judge %d, exact_timing %d, fast_loading %d, both_buttons %d, "
+            "precise_clock %d\n", g_smooth_scroll, g_instant_judge, g_exact_timing, g_fast_loading,
+            g_both_buttons, g_precise_clock);
 
     recomp_menu_add_title_option("instant_judge", "Judge steps at the press",
         "Off: the console's judging. The last press before a note counts, so a judgement shows "
@@ -1697,6 +1789,11 @@ void ddr_menu_install(void)
         "On: the arrows and stage load as fast as your PC can read them, about a second less "
         "before each song. Off: the game's own pace, one step a frame.",
         &g_fast_loading);
+    recomp_menu_add_title_option("precise_clock", "Precise clock in long sessions",
+        "On: animations stay even however long the game has been running. Off: the console's "
+        "way. It rounds its clock more the longer it runs, to 2 ms after 4.5 hours and 8 ms "
+        "after 18, so some text, icons and arrow effects move unevenly. No difference in a short session.",
+        &g_precise_clock);
     step_log_install();
 
     /* Both presets keep 60 fps: not everything this game counts in frames

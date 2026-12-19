@@ -39,6 +39,25 @@ recompose's docs and code disagree, or where a tool writes into recompose.
   ways in and out, borderless and exclusive). Do not copy Ultramix 1's patch over it.
   `scripts/get_recompose.py` fetches and patches it. After an approved change in
   `recompose/`, run `scripts/make_recompose_patch.py`.
+- **Other long-session fixes (2026-12-19, the user's request; same in all three games).**
+  - **Precise clock** (`precise_clock`, `RECOMP_PRECISE_CLOCK`, on; Original Game preset off; Emulation tab;
+    `src/recomp_manual.c`). The game's clock (`0x00291640`) is whole ms, but some animations put it in a 32-bit float
+    as seconds before they subtract: steps of 2 ms after 4.5 hours, 8 ms after 18, as on the console. With the
+    option on those places use the clock itself: four `subss` (three in `sub_0003F1E0`, pressed and held arrows; `0x00107A90`, a blink), the arrow flash (`0x0003F5E0`, from `0x000351FB`; one play mode only), the scrolling text (fmod `0x0015C7F2`, from `0x000FF5E0`) and two turning icons (`0x000219B0`). Off is the console's result, bit for bit.
+    What is worked out on the x87 stack was exact already, and a start time kept as a float only shifts an
+    animation by a constant.
+  - **`RECOMP_FLOAT_SUB_HOOK(0xVA)`** (recompose, generic: `manual_scan.py`, `lifter.py`): a line of its own in
+    `recomp_manual.c`; the lifted `subss` there calls the title's `recomp_float_sub_hook(va, a, b)`. Lift again
+    (`--from lift`) after adding one.
+  - **Pipelines** (`rhi_vulkan.c`, `pipes_drop`): those of a destroyed shader or vertex layout are freed, and past
+    512 the longest unused go, never one used in the last 600 frames. Freed through the trash, so after the GPU
+    has finished with them. Tested with the limit at 8 in trial builds; the validation layer is not installed here,
+    so not checked with it.
+  - **Counters:** critical-section reports (`kernel_rtl.c`) stop counting at 17; stream pauses
+    (`hle_dsound_stream.c`) are 64-bit. Not tested near their limits.
+  - **Checked** at a guest clock of 5 and 24 hours (moved through `g_off` in `guest_clock.c`): a frame's step was off by up to 6.8 ms at 24 hours and 1.9 at 5 with it off, under 0.001 ms with it on. The flash, scrolling text and icons were tested by calling them with the call site's arguments, not seen on their own screens; the blink was not reached.
+  - **Scripted runs:** windowed, `RECOMP_FPS_CAP=60`, `RECOMP_VRR=0`, closed with WM_CLOSE instead of killed,
+    and as few as will do. Uncapped only where the test needs it.
 - **Slowdown after a long session on Vulkan: fixed in recompose** (2026-12-19, the user's OK;
   `recompose/src/d3d/rhi_vulkan.c`, `trace_on`; found in Ultramix 3, whose frame time jumped from under
   1 ms to 10-43 ms after 105 minutes uncapped and stayed there). The debug trace's (`RECOMP_VK_TRACE`) line
@@ -64,6 +83,7 @@ recompose's docs and code disagree, or where a tool writes into recompose.
   | Arrows on both D-pad and buttons (needs either judging option) | `both_buttons`, `RECOMP_BOTH_BUTTONS`, on (Original Game preset off) | `00040CF0` |
   | Assist sounds under audio sync | with `audio_sync` | `00033030` |
   | Fast loading | `fast_loading`, `RECOMP_FAST_LOADING`, off | `0002B300`, `0001A8F0` |
+  | Precise clock in long sessions | `precise_clock`, `RECOMP_PRECISE_CLOCK`, on (Original Game preset off) | `0003F1E0`, `00107A90`, `0003F5E0`, `0015C7F2`, `000219B0` |
   | Step logs, replay | `step_logs`, `RECOMP_STEP_LOGS`, on; `RECOMP_STEP_REPLAY=<log>` | `0003F1E0` |
   | Challenge Mode slides at their 60 fps speed | always on; `RECOMP_SLIDE_LOG=1` prints them | `00024110`, `000243A0` |
   | Edit Mode at its 60 fps speed | always on; `RECOMP_SLIDE_LOG=1` prints the scroll | `00109340`, `001037A0`, `00103840`, `001033D0`, `0005AE50`, `0005ADF0` |

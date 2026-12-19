@@ -39,6 +39,14 @@ recompose's docs and code disagree, or where a tool writes into recompose.
   ways in and out, borderless and exclusive). Do not copy Ultramix 1's patch over it.
   `scripts/get_recompose.py` fetches and patches it. After an approved change in
   `recompose/`, run `scripts/make_recompose_patch.py`.
+- **Slowdown after a long session on Vulkan: fixed in recompose** (2026-12-19, the user's OK;
+  `recompose/src/d3d/rhi_vulkan.c`, `trace_on`; found in Ultramix 3, whose frame time jumped from under
+  1 ms to 10-43 ms after 105 minutes uncapped and stayed there). The debug trace's (`RECOMP_VK_TRACE`) line
+  counter went up on every call, trace or no trace; after 2^31 calls the int was negative, less than the limit
+  of 0, so the trace turned itself on and wrote some 9,000 lines a second to the log. It now counts only the
+  lines it prints. Direct3D 11 is not affected. Tested with the counter started just short of 2^31 in trial
+  builds (Vulkan, uncapped, 150 s): the old code fell from 2,588 to 16 fps for good, the fixed one held
+  about 2,300-3,400 fps. A session of natural length has not been run.
 - **One-step build:** `build-desktop.cmd`, or `py -3 scripts/build.py`. It asks
   before downloading DXC (Vulkan); `--no-vulkan` builds D3D11 only. The current
   build has Vulkan too (DXC fetched; `dxcompiler.dll` beside the exe; checked 2026-12-16), not yet run with it.

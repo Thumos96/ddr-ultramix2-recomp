@@ -1743,7 +1743,7 @@ void ddr_menu_install(void)
         "low_latency", "0", "audio_sync", "1", NULL
     };
     static const char *const k_modern[] = {
-        "frame_cap", "60", "frame_adaptive", "1", "vrr", "1", "resolution_scale", "3",
+        "frame_cap", "144", "frame_adaptive", "1", "vrr", "1", "resolution_scale", "3",
         "widescreen", "0", "smooth_scroll", "1", "instant_judge", "1", "exact_timing", "1",
         "fast_loading", "1", "both_buttons", "1", "precise_clock", "1",
         "low_latency", "1", "audio_sync", "1", NULL
@@ -1796,14 +1796,14 @@ void ddr_menu_install(void)
         &g_precise_clock);
     step_log_install();
 
-    /* Both presets keep 60 fps: not everything this game counts in frames
-     * rather than time has been found. */
+    /* Original Game keeps the console's 60 fps. Modern PC runs at 144 (the
+     * user's choice, 2026-12-21); what counts frames is held to 60 Hz above. */
     recomp_menu_add_preset("Original Game",
         "As on the console: 60 Hz with late frames waiting for the next vblank, 640x480, the "
         "arrows in the game's own steps, and the console's judging.",
         k_original);
     recomp_menu_add_preset("Modern PC",
-        "3x resolution, smooth arrows, hits judged and shown the moment you press, exact timing, "
+        "144 fps, 3x resolution, smooth arrows, hits judged and shown the moment you press, exact timing, "
         "fast loading, and the lowest input latency.",
         k_modern);
     recomp_menu_set_welcome("Dance Dance Revolution Ultramix 2",

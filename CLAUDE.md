@@ -93,8 +93,8 @@ recompose's docs and code disagree, or where a tool writes into recompose.
 - **Not needed:** one clap per note (the game already does this) and Ultramix 1's
   transition fix (those found are movies).
 - **Not found:** a dancer trail.
-- **Above 60 fps:** both presets stay at 60 fps until what the game counts in frames is
-  known. The clock is ms `[0x291640]`, frame ms `[0x291644]`, frame count `[0x29164C]`.
+- **Above 60 fps:** Original Game stays at 60 fps; Modern PC is 144 fps since 2026-12-21
+  (the user's choice; it was 60 until then). The clock is ms `[0x291640]`, frame ms `[0x291644]`, frame count `[0x29164C]`.
   - Fixed: Challenge Mode's lists and rules panel. At 144, 240 and about 1,000 fps the
     slide in takes 47-59 ms to its last pixel and the slide out 199-212 ms to 640, as at
     60 fps. In frames of 16 ms or more the game's own steps run.
